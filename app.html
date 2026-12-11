@@ -154,7 +154,7 @@ select.cell:hover{border-color:var(--line);background:#fff}
   <p style="margin-top:14px;opacity:.7;font-size:14px">טוען את המערכת…</p></div></div>
 <div id="app" class="hidden">
 <header>
-  <div class="brand" style="flex-shrink:0;min-width:max-content"><span class="wordmark" style="display:inline-flex;flex-wrap:nowrap;white-space:nowrap;align-items:baseline"><span class="w1">baba</span><span class="w2">mark</span></span><span class="brand-sub" style="font-size:11px;opacity:.65;margin-right:8px">ניהול סוכנות · v8.5</span></div>
+  <div class="brand" style="flex-shrink:0;min-width:max-content"><span class="wordmark" style="display:inline-flex;flex-wrap:nowrap;white-space:nowrap;align-items:baseline"><span class="w1">baba</span><span class="w2">mark</span></span><span class="brand-sub" style="font-size:11px;opacity:.65;margin-right:8px">ניהול סוכנות · v8.6</span></div>
   <div class="toolbar">
     <div style="position:relative">
       <button class="month" id="monthBtn" onclick="mpToggle(event)">—</button>
@@ -243,6 +243,12 @@ async function loadAll(){
 function entriesOf(m){return DB.entries.filter(e=>e.month_label===m);}
 function monthLabels(){return DB.months.map(m=>m.label);}
 async function upd(table,id,patch){
+  /* v8.6 — חותמת הוספה: שורת הוצאה חדשה שנוספה בסוף היומן מקבלת added_at/added_by (שורות קיימות, העברות, שחזור ופיצול לא נחתמות מחדש) */
+  if(table==='productions'&&patch&&Array.isArray(patch.actuals)&&!window.STAMPOFF){
+    const _p=DB.productions.find(x=>x.id===id),_n=(_p&&_p.actuals||[]).length;
+    if(patch.actuals.length>_n){const _t=new Date().toISOString(),_w=(typeof ME!=='undefined'&&ME&&(ME.name||ME.email))||'';
+      patch={...patch,actuals:patch.actuals.map((a,i)=>(i>=_n&&a&&!a.added_at)?{...a,added_at:_t,added_by:_w}:a)};}
+  }
   /* v6.6 — הזמנות רכש נשמרות ב-settings (prod_pos) ולא כעמודה בטבלת productions, כדי לא לדרוש שינוי סכמה */
   if(table==='productions'&&patch&&('pos' in patch)){
     const pp=sj('prod_pos',{});pp[id]=patch.pos;const ok=await setSetting('prod_pos',pp);
@@ -2477,7 +2483,7 @@ function renderProd0(){
     ${acAll.map((a,i)=>({a,i})).filter(({a})=>match(a)).map(({a,i})=>{const chg=(a.charge!=null&&a.charge!==''?+a.charge:(+a.amount||0));const mg=chg-(+a.amount||0);
       return `<tr${a.internal?' style="opacity:.6;background:#fbfbfd"':''}>
       <td><input type="checkbox" class="rcv_ck" data-i="${i}" title="${actReceipts(a).length?'סמן להורדה ב-ZIP':'אין קבלה מצורפת'}"></td>
-      <td><input class="cell wide" style="width:120px" ${dis} value="${esc(a.desc)}" onchange="paSet(${p.id},${i},'desc',this.value)"></td>
+      <td><input class="cell wide" style="width:120px" ${dis} value="${esc(a.desc)}" onchange="paSet(${p.id},${i},'desc',this.value)">${a.added_at?`<div style="font-size:10px;color:var(--mut,#8a8f98);margin-top:2px" title="נוסף ${esc(new Date(a.added_at).toLocaleString('he-IL'))}${a.added_by?' · '+esc(a.added_by):''}">נוסף ${esc(new Date(a.added_at).toLocaleDateString('he-IL',{day:'numeric',month:'numeric'}))}${a.added_by?' · '+esc(String(a.added_by).split(/[ @]/)[0]):''}</div>`:''}</td>
       <td style="white-space:nowrap">${supSelect(p.id,i,a.supplier||'',dis)}${ed?`<button class="btn sm" style="padding:3px 7px;margin-right:2px;font-size:14px;line-height:1" title="פצל את ההוצאה לכמה ספקים" onclick="paSplit(${p.id},${i})">✂</button>${actReceipts(a).length?`<button class="btn sm gray" style="padding:3px 6px;margin-right:2px;font-size:13px;line-height:1" title="שלוף את שם הספק מהחשבונית" onclick="supFromDoc(${p.id},${i})">🧾</button>`:''}`:''}</td>
       <td><input class="cell wide" style="width:95px" list="paCats${p.id}" ${dis} value="${esc(a.cat||'')}" placeholder="—" onchange="paSet(${p.id},${i},'cat',this.value.trim())"></td>
       <td>${lineSelect(p,(a.line_id||'')+(a.sub_id?'|'+a.sub_id:''),`paLink(${p.id},${i},this.value)`,dis)}</td>
@@ -3468,7 +3474,8 @@ async function splSave(){
     return x;});
   a.splice(SPL.i,1,...parts);
   closeModal();SPL=null;
-  if(await upd('productions',p.id,{actuals:a}))toast('הפיצול נשמר · '+parts.length+' שורות');renderProd();}
+  window.STAMPOFF=true;let _ok;try{_ok=await upd('productions',p.id,{actuals:a});}finally{window.STAMPOFF=false;}
+  if(_ok)toast('הפיצול נשמר · '+parts.length+' שורות');renderProd();}
 
 /* ---------- v8.5 — שליפת שם ספק מהחשבונית (שם שכבר זוהה בקבלה, ואם אין, קריאה בלחיצה דרך OCR) ---------- */
 function docSupNames(a){const c={},o=[];actReceipts(a).forEach(r=>{const s=String(r.supplier||'').trim();if(!s)return;const k=supKey(s);if(!c[k]){c[k]={name:s,n:0,rs:[]};o.push(c[k]);}c[k].n++;c[k].rs.push(r);});return o;}
@@ -3827,7 +3834,8 @@ function paMove(pid,idxs){
   const fill=()=>{const t=prodn(+$('pmvTo').value);$('pmvLine').innerHTML='<option value="">ללא שיוך (אשייך אחר כך)</option>'+(t?.lines||[]).map(l=>`<option value="${l.id}">${esc(lineLabel(l))}</option>`).join('');};
   fill();$('pmvTo').onchange=fill;
 }
-async function paMoveGo(pid,idxs){
+async function paMoveGo(pid,idxs){window.STAMPOFF=true;try{return await _paMoveGo(pid,idxs);}finally{window.STAMPOFF=false;}}
+async function _paMoveGo(pid,idxs){
   const tid=+$('pmvTo').value;const lid=$('pmvLine').value;const src=prodn(pid),dst=prodn(tid);if(!src||!dst)return;
   const sa=structuredClone(src.actuals||[]);const da=structuredClone(dst.actuals||[]);
   const moving=[...idxs].sort((a,b)=>b-a).map(i=>sa.splice(i,1)[0]).reverse();
@@ -3841,7 +3849,8 @@ async function paDel(id,i){const p=prodn(id);const a=structuredClone(p.actuals||
 async function paClearAll(pid){const p=prodn(pid);const n=(p.actuals||[]).length;if(!n)return;if(!confirm('למחוק את כל '+n+' ההוצאות של ההפקה? (כולן יישמרו בסל השחזור)'))return;
   const t=sj('prod_trash',[]);(p.actuals||[]).forEach(a=>t.unshift({kind:'actual',pid,item:a,at:new Date().toISOString(),by:ME?.name||''}));await setSetting('prod_trash',t.slice(0,300));
   await upd('productions',pid,{actuals:[]});renderProd();toast('היומן נוקה · '+n+' בסל השחזור');}
-async function trashRestore(idx){const t=sj('prod_trash',[]);const x=t[idx];if(!x)return;const p=prodn(x.pid);if(!p){toast('ההפקה לא נמצאה');return;}
+async function trashRestore(idx){window.STAMPOFF=true;try{return await _trashRestore(idx);}finally{window.STAMPOFF=false;}}
+async function _trashRestore(idx){const t=sj('prod_trash',[]);const x=t[idx];if(!x)return;const p=prodn(x.pid);if(!p){toast('ההפקה לא נמצאה');return;}
   const patch={};if(x.kind==='actual')patch.actuals=[...(p.actuals||[]),x.item];else if(x.kind==='line')patch.lines=[...(p.lines||[]),x.item];
   else if(x.kind==='subs'){const a=structuredClone(p.lines||[]);let L=a.find(l=>l.id===x.item.line_id)||a.find(l=>pimpKey(l.desc)===pimpKey(x.item.line_desc));if(!L){L={id:newLineId(),desc:x.item.line_desc,budget:0};a.push(L);}L.subs=[...(L.subs||[]),...x.item.subs];patch.lines=a;}
   t.splice(idx,1);await setSetting('prod_trash',t);await upd('productions',x.pid,patch);renderProd();toast('שוחזר ✓');}
