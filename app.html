@@ -4149,5 +4149,23 @@ document.addEventListener('scroll',()=>tb.classList.add('hidden'),true);})();
   }
 })();
 </script>
+<script>
+/* ---------- קבלות: התיקייה פרטית. קישור ישן נפתח דרך קישור זמני חתום, למשתמש מחובר בלבד ---------- */
+(function(){
+  var MARK='/storage/v1/object/public/receipts/';
+  function recPath(u){var i=String(u).indexOf(MARK);if(i<0)return null;var p=String(u).slice(i+MARK.length).split('?')[0].split('#')[0];try{return decodeURIComponent(p);}catch(e){return p;}}
+  async function recSigned(u){var p=recPath(u);if(!p||!sb)return u;
+    try{var r=await sb.storage.from('receipts').createSignedUrl(p,600);return (r&&r.data&&r.data.signedUrl)||u;}catch(e){return u;}}
+  window.receiptSigned=recSigned;
+  var F=window.fetch;
+  window.fetch=function(u,o){if(typeof u==='string'&&u.indexOf(MARK)>=0)return recSigned(u).then(function(s){return F.call(window,s,o);});return F.apply(window,arguments);};
+  document.addEventListener('click',function(e){
+    var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
+    var h=a.getAttribute('href')||'';if(h.indexOf(MARK)<0)return;
+    e.preventDefault();var w=window.open('about:blank','_blank');
+    recSigned(h).then(function(s){if(w)w.location=s;else location.href=s;});
+  },true);
+})();
+</script>
 </body>
 </html>
